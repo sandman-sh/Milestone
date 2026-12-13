@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Check, CircleDollarSign, FileCheck2, FileStack, Fingerprint, Layers3, LockKeyhole, Radio, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-react';
 import { deliveryNetwork } from './delivery';
-import { networks, checkArc, checkWalrus } from './networks';
+import { networks, defaultArcNetwork, checkArc, checkWalrus } from './networks';
 
 const guides = {
   freelancer: {
@@ -100,7 +100,7 @@ function DeliveryLookup() {
 }
 
 const services = [
-  { name: 'Arc Testnet', icon: CircleDollarSign, check: checkArc, summary: (block) => `Block ${block.toLocaleString('en-US')}`, url: 'https://explorer.testnet.arc.io', link: 'Arc Explorer' },
+  { name: networks[defaultArcNetwork].arcLabel, icon: CircleDollarSign, check: checkArc, summary: (block) => `Block ${block.toLocaleString('en-US')}`, url: networks[defaultArcNetwork].arcExplorer, link: 'Arc Explorer' },
   { name: 'Morse · Sui Mainnet', icon: FileStack, check: async signal => (await import('./morse-record')).checkMorse(signal), summary: () => 'Registry verified', url: 'https://morsecms.xyz/', link: 'Morse' },
   { name: 'Walrus Mainnet', icon: LockKeyhole, check: checkWalrus, summary: () => 'Upload relay reachable', url: 'https://docs.wal.app/docs/getting-started', link: 'Storage guide' },
 ];

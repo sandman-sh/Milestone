@@ -1,4 +1,25 @@
 import { deliveryNetwork } from './delivery.js';
+import sharedArc from './shared-arc.json' with { type: 'json' };
+
+export const defaultArcNetwork = 'mainnet';
+
+export function arcNetworkForRoute(route) {
+  const [pathname, query] = route.split('?');
+  const params = new URLSearchParams(query);
+  const network = params.get('network');
+  if (network === 'mainnet' || network === 'testnet') return network;
+  // Older Testnet invites omitted the network. Never reinterpret them as real payments.
+  if (params.has('escrow') || /^\/app\/\d+$/.test(pathname)) return 'testnet';
+  return defaultArcNetwork;
+}
+
+export function workspacePath(network, contract, id, index, view) {
+  const params = new URLSearchParams({ network });
+  if (contract) params.set('escrow', contract);
+  if (index !== undefined) params.set('milestone', index);
+  if (view) params.set('view', view);
+  return `#/app${id !== undefined ? `/${id}` : ''}?${params}`;
+}
 
 export const networks = {
   testnet: {
@@ -19,12 +40,22 @@ export const networks = {
     suiExplorer: 'https://suivision.xyz',
     walrusRelay: 'https://upload-relay.mainnet.walrus.space',
     escrow: import.meta.env?.VITE_MAINNET_ESCROW_ADDRESS || '',
-    defaultEscrow: '',
+    defaultEscrow: sharedArc.chainId === 5042 ? sharedArc.address : '',
   },
 };
 
+export function workspaceEscrow(network, params, config = networks[network]) {
+  const shared = config.escrow || config.defaultEscrow;
+  const requested = params.get('escrow');
+  // Older Testnet projects can still point to their original escrow. A Mainnet
+  // invite must never silently redirect a payment to another contract or project.
+  if (network === 'testnet') return { address: requested || shared, conflict: false };
+  const conflict = Boolean(requested && requested.toLowerCase() !== shared.toLowerCase());
+  return { address: conflict ? '' : shared, conflict };
+}
+
 async function arcRead(method, signal) {
-  const response = await fetch(networks.testnet.arcRpc, {
+  const response = await fetch(networks[defaultArcNetwork].arcRpc, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: [] }),
@@ -38,7 +69,7 @@ async function arcRead(method, signal) {
 
 export async function checkArc(signal) {
   const [chain, block] = await Promise.all([arcRead('eth_chainId', signal), arcRead('eth_blockNumber', signal)]);
-  if (chain !== BigInt(networks.testnet.arcId)) throw new Error('Unexpected Arc network');
+  if (chain !== BigInt(networks[defaultArcNetwork].arcId)) throw new Error('Unexpected Arc network');
   return block;
 }
 

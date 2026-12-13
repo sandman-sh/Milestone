@@ -10,9 +10,13 @@ Milestone gives freelancers and clients a shared workspace for scope, delivery, 
 
 | Freelancer | Client | Both roles |
 | --- | --- | --- |
-| Set up projects, quote milestones, and share invites | Fund milestones with Arc Testnet USDC | See project status, wallet balance, and actions due |
+| Set up projects, quote milestones, and share invites | Fund milestones with USDC on Arc | See project status, wallet balance, and actions due |
 | Upload encrypted deliverables and submit revisions | Decrypt files, request one revision, and approve payment | Search projects, export deadlines to a calendar, and download payment receipts |
 | Claim payment after an unanswered three-day review | Claim a refund after an unmet delivery deadline | Browse delivery versions and open the corresponding Arc and Sui records |
+
+## Arc Mainnet deployment
+
+Milestone uses [one shared escrow](https://explorer.arc.io/address/0x0506C220344F9507Dc3e540D4BF01B456428669f) for all Arc Mainnet projects. Clients and freelancers can connect directly. The [deployment transaction](https://explorer.arc.io/tx/0x861abebb21302f2984495efab4d4668bad6f28f11afa855b1af1357fd88acb45) was confirmed in block 36,206,020 on chain 5042. The [deployment record](src/shared-arc.json) ships with the app.
 
 ## Verified testnet flow
 
@@ -31,7 +35,7 @@ The table documents the earlier Testnet implementation. To inspect that delivery
 
 ### Wallet requirements
 
-- **Arc payments** use two distinct EVM wallet addresses, one for the client and one for the freelancer. Get Arc Testnet USDC from the [Circle faucet](https://faucet.circle.com/). The client needs enough for the milestone and network fees.
+- **Arc payments** use two distinct EVM wallet addresses, one for the client and one for the freelancer. Arc Mainnet is the default. Both wallets need real USDC for network fees, and the client also needs the milestone amount. For test payments, select **Switch to Arc Testnet** and get test USDC from the [Circle faucet](https://faucet.circle.com/).
 - **New deliveries** use Morse on Sui Mainnet and Walrus Mainnet, including when Arc uses test USDC. The client links a Sui address as the public recipient. The freelancer needs real SUI for gas and relay fees and WAL for storage. [Walrus network and fee reference](https://docs.wal.app/docs/network-reference).
 
 ### Walk through a project
@@ -48,7 +52,7 @@ The table documents the earlier Testnet implementation. To inspect that delivery
 flowchart LR
     F[Freelancer] --> UI[Milestone workspace]
     C[Client] --> UI
-    UI -->|EVM wallet signs payments and project updates| A[Arc Testnet USDC escrow]
+    UI -->|EVM wallet signs payments and project updates| A[Arc Mainnet USDC escrow]
     UI -->|Sui wallet signs file operations| M[Morse on Sui Mainnet]
     M -->|Stores encrypted files| W[Walrus Mainnet]
     F -->|Shares the delivery key privately| C
@@ -65,7 +69,7 @@ The frontend uses React, Vite, and Viem. [MilestoneEscrow.sol](contracts/Milesto
 
 ## Configuration and deployment
 
-[`.env.example`](.env.example) documents the optional Vite settings. No environment variables or Enoki credentials are required for the default configuration. Arc starts on Testnet. **Switch to Arc Mainnet** changes payments and project records only. All new deliveries use real SUI and WAL.
+[`.env.example`](.env.example) documents the optional Vite settings. No environment variables or Enoki credentials are required for the default configuration. Arc starts on Mainnet. Switching to Arc Testnet changes payments and project records only. New invites include the Arc network. Older Testnet invites keep their original network. All new deliveries use real SUI and WAL.
 
 | Variable | Purpose |
 | --- | --- |
@@ -74,8 +78,14 @@ The frontend uses React, Vite, and Viem. [MilestoneEscrow.sol](contracts/Milesto
 | `VITE_SUI_RPC` | Override the Sui Testnet gRPC endpoint for older deliveries. |
 | `VITE_ARC_MAINNET_RPC` | Override the Arc Mainnet RPC endpoint. Defaults to `https://rpc.mainnet.arc.io`. |
 | `VITE_SUI_MAINNET_RPC` | Override the Sui Mainnet gRPC endpoint used by Morse. |
-| `VITE_MAINNET_ESCROW_ADDRESS` | Select an existing Arc Mainnet escrow built from the same contract version. If empty, mainnet shows escrow setup. |
+| `VITE_MAINNET_ESCROW_ADDRESS` | Override the shared Arc Mainnet escrow in `src/shared-arc.json` with a matching deployment. |
 
-For real USDC payments, use a matching Arc Mainnet escrow address or select **Deploy mainnet escrow** with a funded wallet after switching Arc networks. Review the escrow rules before using real funds. The contract checks delivery reference formats but cannot verify whether the client received a working key or a valid deliverable.
+### Shared Arc Mainnet escrow
+
+All Mainnet users share one escrow. The workspace checks the contract code and USDC address and rejects invitations to other Mainnet contracts. Payments remain disabled until a shared address is configured.
+
+The shared contract is already deployed. The operator command `npm run deploy:arc` reports the existing address when a deployment is recorded. For a separate installation with an empty deployment record, the command opens a local signing service. Review the wallet’s final fee before signing. The tool verifies the transaction, deployed bytecode and token before recording the public address and transaction hash in `src/shared-arc.json`. Publish a new build with that file. No wallet secrets belong in the project or hosting settings.
+
+If the verification step was interrupted, run `npm run deploy:arc -- <transaction-hash>` to verify the existing transaction without deploying again. Check the escrow rules before using real funds. The contract checks delivery reference formats but cannot verify whether the client received a working key or a valid deliverable.
 
 Deploy with Node.js 22.12 or later. Run `npm ci` to install dependencies, `npm run build` to compile the contract and frontend, and publish `dist/` as the static asset directory.

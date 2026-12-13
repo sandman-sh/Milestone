@@ -4,9 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/delivery.test.js",
+    "test": "node --test tests/*.test.js",
     "dev": "vite --host 127.0.0.1",
     "compile": "node scripts/compile.mjs",
+    "deploy:arc": "npm run compile && node scripts/deploy-arc.mjs",
     "predev": "npm run compile",
     "build": "npm run compile && vite build",
     "preview": "vite preview --host 127.0.0.1"

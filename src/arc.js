@@ -74,15 +74,3 @@ export async function fundEscrow(session, address, id, index, amount, announce) 
   }
   return writeEscrow(session, address, 'fund', [id, index], announce);
 }
-
-export async function deployEscrow(session, announce) {
-  const arc = await checkArcChain(session.network);
-  await switchArc(session.provider, session.network);
-  if (await arc.getBalance({ address: session.account }) === 0n) throw new Error(session.network === 'testnet' ? 'Get test USDC from the Circle faucet before deploying.' : 'Add Arc Mainnet USDC to cover the deployment fee.');
-  const wallet = createWalletClient({ chain: arc.chain, account: getAddress(session.account), transport: custom(session.provider) });
-  const hash = await wallet.deployContract({ abi: escrow.abi, bytecode: escrow.bytecode, args: [usdc] });
-  announce(hash);
-  const receipt = await arc.waitForTransactionReceipt({ hash, timeout: 120000 });
-  if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error('Arc did not deploy the escrow contract.');
-  return verifiedEscrow(session.network, receipt.contractAddress);
-}

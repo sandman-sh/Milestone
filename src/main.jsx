@@ -6,7 +6,7 @@ import '@fontsource-variable/dm-sans';
 import './styles.css';
 import './home.css';
 import { connectArc, message, short, switchArc } from './wallet';
-import { networks } from './networks';
+import { arcNetworkForRoute, networks, workspacePath } from './networks';
 import { DeliveryFeature, NetworkStatus, RoleGuide } from './home-sections';
 
 const Workspace = lazy(() => import('./workspace'));
@@ -62,7 +62,7 @@ function Home({ enter, account }) {
       <section className="faq" id="faq">
         <div className="section-intro"><span className="section-label">FAQ</span><h2>Before you start.</h2></div>
         <div className="faq-items">
-          <details><summary>What wallets do I need?<ChevronDown size={19} /></summary><p>Use an EVM wallet for Arc payments. Arc Testnet is the default. Link a Sui Mainnet wallet for Morse. Uploaders pay real SUI and WAL on Mainnet regardless of the Arc network.</p></details>
+          <details><summary>What wallets do I need?<ChevronDown size={19} /></summary><p>Use an EVM wallet for Arc payments. Arc Mainnet is the default and uses real USDC. You can switch to Arc Testnet for test payments. Link a Sui Mainnet wallet for Morse. Uploaders pay real SUI and WAL on either Arc network.</p></details>
           <details><summary>Who can open my files?<ChevronDown size={19} /></summary><p>Anyone with the delivery key and file can decrypt it. Share the key with your client in a separate private message. Never put it in the public project scope or review notes. Lost keys cannot be recovered.</p></details>
           <details><summary>What happens if a deadline passes?<ChevronDown size={19} /></summary><p>If no delivery is in review when the due date passes, the client can claim a refund. If a delivery sits in review for three days, the freelancer can claim the payout. The client can request one revision before the review period ends.</p></details>
           <details><summary>How long are deliveries stored?<ChevronDown size={19} /></summary><p>Milestone requests four epochs on Walrus Mainnet, about eight weeks. Download and retain any deliverable you need to keep.</p></details>
@@ -100,7 +100,7 @@ function App() {
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState('');
   const [transactionBusy, setTransactionBusy] = useState(false);
-  const network = new URLSearchParams(route.split('?')[1]).get('network') === 'mainnet' ? 'mainnet' : 'testnet';
+  const network = arcNetworkForRoute(route);
   const config = networks[network];
   const otherNetwork = network === 'testnet' ? 'mainnet' : 'testnet';
   const chainMatches = session?.chainId === config.arcId;
@@ -151,7 +151,13 @@ function App() {
     return () => { provider.removeListener?.('accountsChanged', accounts); provider.removeListener?.('chainChanged', chain); provider.removeListener?.('disconnect', disconnect); };
   }, [provider, disconnect]);
 
-  const enter = (role) => { if (!route) window.location.hash = typeof role === 'string' ? `/app?view=${role}` : '/app'; if (!session) { setError(''); setOpen(true); } };
+  function enter(role) {
+    if (!route) {
+      window.location.hash = typeof role === 'string' ? `/app?view=${role}` : '/app';
+      if (session && !chainMatches) void changeNetwork(network, false);
+    }
+    if (!session) { setError(''); setOpen(true); }
+  }
   async function connect(wallet) {
     setPending(true);
     setError('');
@@ -171,7 +177,7 @@ function App() {
     try {
       await switchArc(session.provider, next);
       setSession((current) => current ? { ...current, chainId: networks[next].arcId } : null);
-      if (navigate) window.location.hash = next === 'mainnet' ? '/app?network=mainnet' : '/app';
+      if (navigate) window.location.hash = workspacePath(next);
     } catch (cause) { setSwitchError(message(cause)); }
     finally { setSwitching(false); }
   }

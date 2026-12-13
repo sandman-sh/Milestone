@@ -1,23 +1,15 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, CircleDollarSign, Clipboard, Download, FileCheck2, Layers3, LockKeyhole, Plus, RefreshCw } from 'lucide-react';
 import { formatUnits, getAddress, isAddress, parseEventLogs, parseUnits, zeroHash } from 'viem';
-import { arcFor, dateText, deployEscrow, dollars, escrowAbi, fundEscrow, message, readEscrow, same, short, usdc, verifiedEscrow, walletBalance, writeEscrow } from './arc';
+import { arcFor, dateText, dollars, escrowAbi, fundEscrow, message, readEscrow, same, short, usdc, verifiedEscrow, walletBalance, writeEscrow } from './arc';
 import { DueDate, ProjectDashboard, views } from './dashboard';
-import { networks } from './networks';
+import { networks, workspaceEscrow, workspacePath as path } from './networks';
 import { ciphertextDigest, deliveryFormat, recordNetwork } from './delivery';
 
 const Storage = lazy(() => import('./storage'));
 const faucet = 'https://faucet.circle.com/';
 const types = ['Awaiting funds', 'Funded', 'In review', 'Revision requested', 'Paid', 'Refunded'];
 const pageSize = 12;
-const path = (network, contract, id, index, view) => {
-  const params = new URLSearchParams();
-  if (network === 'mainnet') params.set('network', network);
-  if (contract) params.set('escrow', contract);
-  if (index !== undefined) params.set('milestone', index);
-  if (view) params.set('view', view);
-  return `#/app${id !== undefined ? `/${id}` : ''}${params.size ? `?${params}` : ''}`;
-};
 const go = (network, contract, id) => { window.location.hash = path(network, contract, id); };
 
 function useResource(key, loader, revision = 0) {
@@ -65,15 +57,13 @@ export default function Workspace({ route, session, onBusyChange }) {
   const { network } = session;
   const config = networks[network];
   const explorer = config.arcExplorer;
-  const escrowKey = network === 'testnet' ? 'milestone:escrow' : 'milestone:escrow:mainnet';
   const [pathname, query = ''] = route.split('?');
   const idParam = pathname.split('/')[2];
   const id = idParam && /^\d{1,60}$/.test(idParam) ? BigInt(idParam) : null;
   const params = new URLSearchParams(query);
   const requestedRole = params.get('view');
   const target = params.get('milestone');
-  const [local, setLocal] = useState(() => localStorage.getItem(escrowKey) || '');
-  const selected = params.get('setup') === '1' ? '' : params.get('escrow') || config.escrow || local || config.defaultEscrow;
+  const { address: selected, conflict } = workspaceEscrow(network, params);
   const [stamp, setStamp] = useState(0);
   const [busy, setBusy] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -106,20 +96,15 @@ export default function Workspace({ route, session, onBusyChange }) {
     finally { setBusy(''); refresh(); }
   }
 
-  function save(address) {
-    localStorage.setItem(escrowKey, address);
-    setLocal(address);
-    go(network, address);
-  }
-
   const alert = <>{actionError && <Notice error>{actionError}</Notice>}{(busy || complete || tx) && <Notice>{busy ? `${busy}…` : complete} {tx && <a href={`${explorer}/tx/${tx}`} target="_blank" rel="noreferrer">View transaction <ArrowUpRight size={15} /></a>}</Notice>}</>;
 
   return <main className="app-content" id="main">
     <WalletSummary key={session.account} network={network} account={session.account} stamp={stamp} />
     <Notice><LockKeyhole size={17} /> Sui &amp; Walrus Mainnet · Morse uploads cost real SUI and WAL. {network === 'mainnet' ? 'Payments use real USDC.' : 'Payments use Arc Testnet USDC.'}</Notice>
-    {verified.error && <Notice error>{verified.error} <button className="button button-small" onClick={refresh}><RefreshCw size={15} /> Retry</button> {selected !== (config.escrow || config.defaultEscrow) && <button className="button button-small" onClick={() => { localStorage.removeItem(escrowKey); setLocal(''); go(network); }}>Return to workspace</button>}</Notice>}
+    {verified.error && <Notice error>{verified.error} <button className="button button-small" onClick={refresh}><RefreshCw size={15} /> Retry</button> {selected !== (config.escrow || config.defaultEscrow) && <button className="button button-small" onClick={() => go(network)}>Return to workspace</button>}</Notice>}
     {alert}
-    {!selected && <section className="panel empty setup-panel"><span className="step-icon"><Layers3 /></span><span className="section-label">FIRST TIME SETUP</span><h1>Set up your workspace.</h1><p>Deploy Milestone’s escrow on {config.arcLabel}. You can reuse it for every project and send clients an invite link to join.</p><div className="row wrap center"><button className="button button-purple" disabled={!!busy} onClick={() => run('Deploying escrow', (announce) => deployEscrow(session, announce), save)}>Deploy {network} escrow <ArrowUpRight size={19} /></button>{network === 'testnet' && <a className="text-link" href={faucet} target="_blank" rel="noreferrer">Get test USDC <ArrowUpRight size={17} /></a>}</div></section>}
+    {conflict && <Notice error>This invitation uses a different escrow. <a href={path(network)}>Return to the shared workspace</a></Notice>}
+    {!selected && !conflict && <section className="panel empty setup-panel"><span className="step-icon"><Layers3 /></span><h1>Mainnet payments are pending.</h1><p>Milestone’s shared escrow is not available yet. You can switch to Arc Testnet for test payments.</p></section>}
     {selected && !contract && !verified.error && <p role="status">Checking the escrow on {config.arcLabel}…</p>}
     {contract && id === null && !idParam && <ProjectList key={`${contract}:${requestedRole}`} {...{ contract, session, stamp, run, busy, refresh, requestedRole }} />}
     {contract && id !== null && <ProjectDetail setUploading={setUploading} uploading={uploading} key={`${contract}:${id}`} {...{ contract, session, stamp, run, busy, refresh, id, target }} />}
