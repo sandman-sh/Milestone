@@ -44,7 +44,7 @@ The table documents the earlier Testnet implementation. To inspect that delivery
 2. Open the invite with the client’s Arc wallet. Choose **Link Sui wallet**, then **Fund**. Confirm the USDC allowance and the escrow deposit in your wallet.
 3. Return as the freelancer, select **Submit a delivery**, and choose a file up to 25 MB. Save the unique delivery key file before uploading. Confirm the Mainnet storage transactions. Milestone reads the Morse record and checks the downloaded ciphertext against its local SHA-256 digest before requesting the Arc signature. If you decline the Arc signature, post the stored record again without paying for another upload.
 4. Send the key file to the client through a separate private channel. Keep a backup for each version. Never put keys in project notes, revision requests, or shared URLs.
-5. As the client, open the version and select the matching key file or paste its code. Decrypt and inspect the deliverable before requesting a revision or selecting **Approve & pay**. Both parties can export Arc receipts as JSON.
+5. As the client, open the version and select the matching key file or paste its code. Decrypt and inspect the deliverable before requesting a revision or selecting **Approve & pay**. Both parties can preview and download a PNG receipt with the exact USDC amount, transaction history, and a QR code for Arc Explorer.
 
 ## Architecture
 

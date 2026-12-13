@@ -1,7 +1,8 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, CircleDollarSign, Clipboard, Download, FileCheck2, Layers3, LockKeyhole, Plus, RefreshCw } from 'lucide-react';
-import { formatUnits, getAddress, isAddress, parseEventLogs, parseUnits, zeroHash } from 'viem';
-import { arcFor, dateText, dollars, escrowAbi, fundEscrow, message, readEscrow, same, short, usdc, verifiedEscrow, walletBalance, writeEscrow } from './arc';
+import { ArrowLeft, ArrowRight, ArrowUpRight, CircleDollarSign, Clipboard, FileCheck2, Layers3, LockKeyhole, Plus, RefreshCw } from 'lucide-react';
+import { getAddress, isAddress, parseEventLogs, parseUnits, zeroHash } from 'viem';
+import { arcFor, dateText, dollars, escrowAbi, fundEscrow, message, readEscrow, same, short, verifiedEscrow, walletBalance, writeEscrow } from './arc';
+import { ReceiptActions } from './receipt-actions';
 import { DueDate, ProjectDashboard, views } from './dashboard';
 import { networks, workspaceEscrow, workspacePath as path } from './networks';
 import { ciphertextDigest, deliveryFormat, recordNetwork } from './delivery';
@@ -214,26 +215,6 @@ function ProjectDetail({ uploading, setUploading, contract, session, id, stamp, 
   </>;
 }
 
-function downloadReceipt({ network, project, item, contract, id, index, records }) {
-  const { arcExplorer: explorer, arcId } = networks[network];
-  const transfers = [records.fund, records.settled].filter(Boolean).map(({ eventName, transactionHash, blockNumber, args }) => ({
-    event: eventName,
-    amountUsdc: formatUnits(args.amount, 6),
-    sender: eventName === 'Funded' ? project.client : contract,
-    recipient: eventName === 'Funded' ? contract : eventName === 'Paid' ? project.freelancer : project.client,
-    block: blockNumber.toString(),
-    transactionHash,
-    explorerUrl: `${explorer}/tx/${transactionHash}`,
-  }));
-  const receipt = { project: project.title, milestone: item.title, projectId: id.toString(), milestoneIndex: index, chainId: arcId, asset: 'USDC', tokenAddress: usdc, escrowAddress: contract, transfers };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `milestone-${id}-${index + 1}-receipt.json`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function MilestoneCard({ setUploading, item, index, project, client, freelancer, act, run, busy, session, contract, id, stamp }) {
   const { network } = session;
   const arc = arcFor(network);
@@ -253,6 +234,7 @@ function MilestoneCard({ setUploading, item, index, project, client, freelancer,
   const receipts = useResource(fundedBlock ? `${fundedBlock}:${settledBlock}:${id}:${index}` : '', async () => {
     const receipt = async (block, eventName) => {
       const [event] = await arc.getContractEvents({ address: contract, abi: escrowAbi, eventName, args: { projectId: id, milestoneId: ix }, fromBlock: block, toBlock: block, strict: true });
+      if (!event) throw new Error('The payment record is not available yet.');
       return event;
     };
     const [fund, settled] = await Promise.all([receipt(fundedBlock, 'Funded'), settledBlock ? receipt(settledBlock, status === 4 ? 'Paid' : 'Refunded') : null]);
@@ -302,7 +284,7 @@ function MilestoneCard({ setUploading, item, index, project, client, freelancer,
     {(receipts.data?.fund || receipts.data?.settled) && <div className="row wrap receipt-links">
       {receipts.data.fund && <a className="text-link" href={`${explorer}/tx/${receipts.data.fund.transactionHash}`} target="_blank" rel="noreferrer">Funding receipt <ArrowUpRight size={15} /></a>}
       {receipts.data.settled && <a className="text-link" href={`${explorer}/tx/${receipts.data.settled.transactionHash}`} target="_blank" rel="noreferrer">{status === 4 ? 'Payout' : 'Refund'} receipt <ArrowUpRight size={15} /></a>}
-      <button className="button button-small" onClick={() => downloadReceipt({ network, project, item, contract, id, index, records: receipts.data })}><Download size={16} /> Download receipt</button>
+      <ReceiptActions key={receipts.data.settled?.transactionHash || receipts.data.fund.transactionHash} {...{ network, project, item, contract, id, index, records: receipts.data }} />
     </div>}
     <div className="row wrap milestone-actions">
       {client && status === 0 && !expired && <button className="button button-purple" disabled={!!busy} onClick={() => run('Funding milestone', (announce) => fundEscrow(session, contract, id, ix, item.amount, announce))}><CircleDollarSign size={18} /> Fund {dollars(item.amount)}</button>}

@@ -73,6 +73,15 @@ p{line-height:1.55}
 .site-footer .brand-icon{width:31px;height:31px}
 .modal{width:min(460px,calc(100% - 34px));padding:0;background:var(--white);color:var(--ink);border:var(--line);box-shadow:7px 7px 0 var(--ink);max-height:calc(100dvh - 34px);overflow:auto;overscroll-behavior:contain}
 .modal::backdrop{background:#1915209c}
+.receipt-buttons{gap:9px}
+.receipt-preview{width:min(620px,calc(100% - 28px));background:#f1e9ff}
+.receipt-preview>.row{position:sticky;top:0;z-index:1;padding:10px 14px;border-bottom:var(--line);background:white}
+.receipt-viewport{overflow-x:auto}
+.receipt-sheet{display:block;padding:0;width:100%;border:0;cursor:zoom-in}
+.receipt-sheet[aria-pressed=true]{width:860px;cursor:zoom-out}
+.receipt-sheet:focus-visible{outline-offset:-5px}
+.receipt-preview .receipt-explorer{margin:0 16px 16px}
+.receipt-preview img{display:block;width:100%;height:auto}
 .dialog-content{padding:26px;position:relative}
 .dialog-close{position:absolute;top:14px;right:14px}
 .modal h2{font-size:33px;letter-spacing:-.055em;line-height:1.05;margin:14px 46px 9px 0}
