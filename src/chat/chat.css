@@ -8,6 +8,23 @@
   overflow:hidden;text-align:left;overflow-wrap:anywhere;font-size:15px
 }
 .chat-panel svg,.chat-float svg{flex:none}
+.button.chat-float{
+  width:58px;height:58px;padding:0;border:2.5px solid var(--ink);
+  box-shadow:4px 4px 0 var(--ink);border-radius:14px 14px 3px 14px
+}
+.chat-float[hidden]{display:none}
+.chat-float svg{fill:var(--lime);transform:rotate(-6deg)}
+.chat-float-label{
+  position:absolute;right:calc(100% + 12px);white-space:nowrap;padding:8px 12px;
+  background:white;border:var(--line);box-shadow:2px 2px var(--ink);
+  font-size:14px;pointer-events:none;opacity:0
+}
+.chat-float:focus-visible .chat-float-label{opacity:1}
+@media(hover:hover){.chat-float:hover .chat-float-label{opacity:1}}
+.chat-float .chat-count,.chat-float .status-dot{position:absolute;top:-7px;right:-7px;border:2px solid var(--ink)}
+.chat-float .status-dot{width:15px;height:15px}
+.chat-float .chat-count{min-width:24px;justify-content:center;padding:3px 5px;border-radius:12px}
+.app-content:has(.chat-float){padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))}
 .chat-panel h2,.chat-panel h3{font-family:var(--display);letter-spacing:-.045em;line-height:1.05}
 .chat-head,.chat-info,.chat-compose form,.chat-card strong,.chat-row small,.chat-label,.chat-select{display:flex;align-items:center;gap:9px}
 .chat-head{padding:16px;background:var(--purple);border-bottom:var(--line);gap:12px}
@@ -75,7 +92,7 @@
   .chat-head .icon-button{width:39px;height:39px}
   .chat-head h2{font-size:20px}
   .chat-compose,.chat-keys,.chat-welcome{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
-  .chat-float{right:15px;bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+  .button.chat-float{width:52px;height:52px;right:max(15px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom,0px))}
   body:has(.chat-panel){overflow:hidden}
 }
 @media(max-width:360px){
@@ -93,6 +110,9 @@
   .chat-head p{font-size:10px}
 }
 @media(prefers-reduced-motion:no-preference){
+  .chat-float-label{transition:opacity .15s}
+  .chat-float svg{transition:transform .18s}
+  .chat-float:is(:hover,:focus-visible) svg{transform:rotate(0deg) scale(1.08)}
   .chat-panel,.chat-row,.chat-menu{animation:chat-open .18s cubic-bezier(.22,1,.36,1)}
   @keyframes chat-open{from{opacity:.4;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
 }

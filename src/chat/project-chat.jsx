@@ -24,6 +24,7 @@ export function ProjectChat({ session, project, contract, id, children }) {
     contract, id, client: project.client, freelancer: project.freelancer, account: session.account });
   const keys = useRef(new Map());
   const draft = useRef('');
+  const launcher = useRef(null);
   const [files, setFiles] = useState({});
   const [selected, setSelected] = useState('');
   const [view, setView] = useState('messages');
@@ -72,10 +73,13 @@ export function ProjectChat({ session, project, contract, id, children }) {
   const selectedEntry = entries.find(e => e.delivery.fileId === selected);
   return <Context.Provider value={{ chat, register, keys, showCard }}>
     {children}
-    {!chat.open && chat.status !== 'idle' && <button className="button button-purple chat-float" onClick={() => chat.setOpen(true)}>
-      <MessageCircle size={20} /> Project chat <Badge chat={chat} />
-    </button>}
-    {chat.open && <Panel {...{ chat, room, counterpart, project, keys, draft, entries, view, setView, setSelected,
+    <button ref={launcher} type="button" className="button button-purple chat-float" hidden={chat.open}
+      aria-expanded={chat.open} onClick={() => chat.setOpen(true)}>
+      <MessagesSquare size={29} strokeWidth={2.3} aria-hidden="true" />
+      <span className="chat-float-label">Project chat</span>
+      <Badge chat={chat} />
+    </button>
+    {chat.open && <Panel {...{ chat, room, counterpart, project, keys, draft, launcher, entries, view, setView, setSelected,
       selectedEntry, share, working, verification, error, setError, showCard }} />}
   </Context.Provider>;
 }
@@ -102,7 +106,7 @@ export function useDeliveryChat(index, title, context, versions) {
   return { keys: keys.current, showCard };
 }
 
-function Panel({ chat, room, counterpart, project, keys, draft, entries, view, setView, setSelected, selectedEntry, share, working, verification, error, setError, showCard }) {
+function Panel({ chat, room, counterpart, project, keys, draft, launcher, entries, view, setView, setSelected, selectedEntry, share, working, verification, error, setError, showCard }) {
   const [text, setDraft] = useState(draft.current);
   function setText(value) {
     draft.current = value;
@@ -115,12 +119,12 @@ function Panel({ chat, room, counterpart, project, keys, draft, entries, view, s
   const latest = chat.messages.at(-1)?.id;
   const atBottom = useRef(true);
   useEffect(() => {
-    const prior = document.activeElement;
+    const prior = document.activeElement === document.body ? launcher.current : document.activeElement;
     close.current?.focus({ preventScroll: true });
     const escape = event => { if (event.key === 'Escape') chat.setOpen(false); };
     window.addEventListener('keydown', escape);
     return () => { window.removeEventListener('keydown', escape); prior?.focus({ preventScroll: true }); };
-  }, [chat.setOpen]);
+  }, [chat.setOpen, launcher]);
   useEffect(() => {
     if (log.current && atBottom.current) log.current.scrollTop = log.current.scrollHeight;
   }, [latest, view, chat.typing, active]);
