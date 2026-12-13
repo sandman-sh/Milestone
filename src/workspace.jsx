@@ -1,11 +1,12 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, CircleDollarSign, Clipboard, FileCheck2, Layers3, LockKeyhole, Plus, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, CircleDollarSign, Clipboard, FileCheck2, KeyRound, Layers3, LockKeyhole, Plus, RefreshCw } from 'lucide-react';
 import { getAddress, isAddress, parseEventLogs, parseUnits, zeroHash } from 'viem';
 import { arcFor, dateText, dollars, escrowAbi, fundEscrow, message, readEscrow, same, short, verifiedEscrow, walletBalance, writeEscrow } from './arc';
 import { ReceiptActions } from './receipt-actions';
 import { DueDate, ProjectDashboard, views } from './dashboard';
 import { networks, workspaceEscrow, workspacePath as path } from './networks';
-import { ciphertextDigest, deliveryFormat, recordNetwork } from './delivery';
+import { ciphertextDigest, deliveryContext, deliveryFormat, recordNetwork } from './delivery';
+import { ProjectChat, ChatButton, useDeliveryChat } from './chat/project-chat';
 
 const Storage = lazy(() => import('./storage'));
 const faucet = 'https://faucet.circle.com/';
@@ -205,13 +206,13 @@ function ProjectDetail({ uploading, setUploading, contract, session, id, stamp, 
     {error && <Notice error>{error} <button className="button button-small" onClick={refresh}>Retry</button></Notice>}
     {!project && !error && <p role="status">Loading project…</p>}
     {project && !allowed && <Notice error>This project belongs to different wallets. Connect the Arc wallet listed in your agreement.</Notice>}
-    {project && allowed && <>
-      <div className="app-heading"><div><span className="section-label">{client ? 'CLIENT WORKSPACE' : 'FREELANCER WORKSPACE'}</span><h1>{project.title}</h1><p title={client ? project.freelancer : project.client}>{client ? 'Freelancer' : 'Client'} · {short(client ? project.freelancer : project.client)}</p></div><div className="row wrap"><Invite network={network} contract={contract} id={id} />{freelancer && <button className="button button-purple button-small" onClick={() => setAdding(!adding)}>{adding ? 'Close form' : <><Plus size={17} /> Add milestone</>}</button>}</div></div>
+    {project && allowed && <ProjectChat key={project.client + project.freelancer} {...{ session, project, contract, id }}>
+      <div className="app-heading"><div><span className="section-label">{client ? 'CLIENT WORKSPACE' : 'FREELANCER WORKSPACE'}</span><h1>{project.title}</h1><p title={client ? project.freelancer : project.client}>{client ? 'Freelancer' : 'Client'} · {short(client ? project.freelancer : project.client)}</p></div><div className="row wrap"><ChatButton /><Invite network={network} contract={contract} id={id} />{freelancer && <button className="button button-purple button-small" onClick={() => setAdding(!adding)}>{adding ? 'Close form' : <><Plus size={17} /> Add milestone</>}</button>}</div></div>
       {project.clientSui === zeroHash && <Notice><LockKeyhole size={17} /> {client ? 'Link your Sui Mainnet address for the Morse record. The freelancer will send each delivery key privately.' : 'The client needs to link a Sui wallet before you can deliver work.'} {client && <button className="button button-small" onClick={() => setLinking(!linking)}>{linking ? 'Close' : 'Link Sui wallet'}</button>}</Notice>}
       {client && linking && project.clientSui === zeroHash && <Suspense fallback={<p role="status">Loading Sui tools…</p>}><Storage mode="link" busy={!!busy} onLink={(address) => act('Linking Sui wallet', 'setRecipient', [address], () => setLinking(false))} /></Suspense>}
       {adding && <MilestoneForm busy={busy} onSave={(fields) => act('Adding milestone', 'addMilestone', fields, () => setAdding(false))} />}
       <section className="milestone-list" aria-label="Project milestones">{items.map((item, index) => <MilestoneCard key={index} busy={busy || uploading} {...{ item, index, project, client, freelancer, act, run, session, contract, id, stamp, setUploading }} />)}</section>
-    </>}
+    </ProjectChat>}
   </>;
 }
 
@@ -263,14 +264,17 @@ function MilestoneCard({ setUploading, item, index, project, client, freelancer,
       setUploadOpen(false);
     });
   }
-  function stored(delivery) {
+  function stored(delivery, code) {
+    // Keep the code separate from the public retry record at all times.
+    deliveryChat.keys.set(delivery.fileId, code);
     setDraft(delivery);
     try { localStorage.setItem(draftKey, JSON.stringify(delivery)); }
     catch { /* Keep the retry in memory if browser storage is full. */ }
     return post(delivery);
   }
   const canSubmit = freelancer && [1, 3].includes(status) && !expired && project.clientSui !== zeroHash;
-  const context = [networks[network].arcId, contract.toLowerCase(), id, index, project.clientSui.toLowerCase()].join(':');
+  const context = deliveryContext(networks[network].arcId, contract, id, index, project.clientSui);
+  const deliveryChat = useDeliveryChat(index, item.title, context, resource.data);
   const activeVersion = version !== null ? resource.data?.[version] : null;
   return <article className="panel milestone-card" id={`milestone-${index}`} tabIndex={-1} aria-label={item.title}>
     <div className="row between wrap"><Status state={status} /><strong className="amount">{dollars(item.amount)} <small>USDC</small></strong></div>
@@ -278,8 +282,12 @@ function MilestoneCard({ setUploading, item, index, project, client, freelancer,
     <div className="row wrap dates"><DueDate due={item.due} title={item.title} project={project.title} href={path(network, contract, id, index)} />{status === 2 && <span><FileCheck2 size={16} /> Review ends {dateText(item.reviewEnds)}</span>}</div>
     {item.feedback && <div className="feedback"><strong>Client requested a revision</strong><p>{item.feedback}</p></div>}
     {resource.error && <Notice error>{resource.error}</Notice>}
-    {!!resource.data?.length && <section className="deliveries" aria-label="Delivery history"><h3>Delivery history</h3>{resource.data.map((delivery, position) => <div className="delivery-row row between wrap" key={delivery.fileId}><span><LockKeyhole size={16} /> Version {position + 1} · {networks[recordNetwork(delivery, network)].suiLabel} · {dateText(delivery.submittedAt)}</span><button className="button button-small" onClick={() => setVersion(version === position ? null : position)}>{version === position ? 'Close' : 'Open delivery'} <ArrowRight size={15} /></button></div>)}
-      {activeVersion && <Suspense fallback={<p role="status">Loading Morse…</p>}><Storage key={activeVersion.fileId} arcNetwork={network} mode="download" context={context} delivery={activeVersion} /></Suspense>}</section>}
+    {!!resource.data?.length && <section className="deliveries" aria-label="Delivery history"><h3>Delivery history</h3>{resource.data.map((delivery, position) => <div className="delivery-row row between wrap" key={delivery.fileId}><span><LockKeyhole size={16} /> Version {position + 1} · {networks[recordNetwork(delivery, network)].suiLabel} · {dateText(delivery.submittedAt)}</span>
+      <div className="row wrap">
+        {freelancer && delivery.sealPrefix === deliveryFormat && <button className="button button-small button-purple" onClick={() => deliveryChat.showCard(delivery.fileId)}><KeyRound size={16} /> Send delivery key</button>}
+        <button className="button button-small" onClick={() => setVersion(version === position ? null : position)}>{version === position ? 'Close' : 'Open delivery'} <ArrowRight size={15} /></button>
+      </div></div>)}
+      {activeVersion && <Suspense fallback={<p role="status">Loading Morse…</p>}><Storage key={activeVersion.fileId} arcNetwork={network} mode="download" context={context} delivery={activeVersion} chatKey={deliveryChat.keys.get(activeVersion.fileId)} /></Suspense>}</section>}
     {receipts.error && <p className="inline-hint">Payment links could not load. <a href={`${explorer}/address/${contract}`} target="_blank" rel="noreferrer">Open the escrow on Arc</a>.</p>}
     {(receipts.data?.fund || receipts.data?.settled) && <div className="row wrap receipt-links">
       {receipts.data.fund && <a className="text-link" href={`${explorer}/tx/${receipts.data.fund.transactionHash}`} target="_blank" rel="noreferrer">Funding receipt <ArrowUpRight size={15} /></a>}

@@ -52,7 +52,7 @@ function Home({ enter, account }) {
         <div className="section-intro"><span className="section-label">HOW IT WORKS</span><h2>From brief to payout.</h2></div>
         <div className="steps">
           <article><div className="step-icon"><Layers3 /></div><h3>Agree on the work</h3><p>Set the scope, price, and due date for each milestone. Your client funds the work before you start.</p></article>
-          <article><div className="step-icon"><LockKeyhole /></div><h3>Deliver in private</h3><p>Upload through Morse and share the delivery key privately. The client can review the file or request a revision.</p></article>
+          <article><div className="step-icon"><LockKeyhole /></div><h3>Deliver in private</h3><p>Upload through Morse and send the key in encrypted project chat. The client can review the file or request a revision.</p></article>
           <article><div className="step-icon"><CircleDollarSign /></div><h3>Get paid in USDC</h3><p>When the client approves, the escrow pays your Arc wallet. Both parties can view the transaction.</p></article>
         </div>
       </section>
@@ -63,7 +63,7 @@ function Home({ enter, account }) {
         <div className="section-intro"><span className="section-label">FAQ</span><h2>Before you start.</h2></div>
         <div className="faq-items">
           <details><summary>What wallets do I need?<ChevronDown size={19} /></summary><p>Use an EVM wallet for Arc payments. Arc Mainnet is the default and uses real USDC. You can switch to Arc Testnet for test payments. Link a Sui Mainnet wallet for Morse. Uploaders pay real SUI and WAL on either Arc network.</p></details>
-          <details><summary>Who can open my files?<ChevronDown size={19} /></summary><p>Anyone with the delivery key and file can decrypt it. Share the key with your client in a separate private message. Never put it in the public project scope or review notes. Lost keys cannot be recovered.</p></details>
+          <details><summary>Who can open my files?<ChevronDown size={19} /></summary><p>Anyone with the delivery key and file can decrypt it. When both wallets are online, use Send delivery key in Project chat. Keep a backup for each version. Never put a key in public project details or review notes. Lost keys cannot be recovered.</p></details>
           <details><summary>What happens if a deadline passes?<ChevronDown size={19} /></summary><p>If no delivery is in review when the due date passes, the client can claim a refund. If a delivery sits in review for three days, the freelancer can claim the payout. The client can request one revision before the review period ends.</p></details>
           <details><summary>How long are deliveries stored?<ChevronDown size={19} /></summary><p>Milestone requests four epochs on Walrus Mainnet, about eight weeks. Download and retain any deliverable you need to keep.</p></details>
         </div>

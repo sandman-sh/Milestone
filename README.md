@@ -12,6 +12,7 @@ Milestone gives freelancers and clients a shared workspace for scope, delivery, 
 | --- | --- | --- |
 | Set up projects, quote milestones, and share invites | Fund milestones with USDC on Arc | See project status, wallet balance, and actions due |
 | Upload encrypted deliverables and submit revisions | Decrypt files, request one revision, and approve payment | Search projects, export deadlines to a calendar, and download payment receipts |
+| Send the key for a specific version | Open the file and save a key backup from chat | Chat privately in real time with typing indicators and read receipts |
 | Claim payment after an unanswered three-day review | Claim a refund after an unmet delivery deadline | Browse delivery versions and open the corresponding Arc and Sui records |
 
 ## Arc Mainnet deployment
@@ -43,8 +44,16 @@ The table documents the earlier Testnet implementation. To inspect that delivery
 1. Connect as the freelancer. Choose **New project**, enter the client’s Arc address, and set the first milestone’s scope, amount, and due date. Copy the project invite.
 2. Open the invite with the client’s Arc wallet. Choose **Link Sui wallet**, then **Fund**. Confirm the USDC allowance and the escrow deposit in your wallet.
 3. Return as the freelancer, select **Submit a delivery**, and choose a file up to 25 MB. Save the unique delivery key file before uploading. Confirm the Mainnet storage transactions. Milestone reads the Morse record and checks the downloaded ciphertext against its local SHA-256 digest before requesting the Arc signature. If you decline the Arc signature, post the stored record again without paying for another upload.
-4. Send the key file to the client through a separate private channel. Keep a backup for each version. Never put keys in project notes, revision requests, or shared URLs.
-5. As the client, open the version and select the matching key file or paste its code. Decrypt and inspect the deliverable before requesting a revision or selecting **Approve & pay**. Both parties can preview and download a PNG receipt with the exact USDC amount, transaction history, and a QR code for Arc Explorer.
+4. Open **Project chat** on both sides and sign the free wallet message. When both participants are online, choose **Send delivery key** beside the version and confirm **Send key to client**. If you reopened the project, select the saved key so Milestone can verify it against the encrypted file first.
+5. As the client, select **Save key backup** and **Decrypt & download** in chat. You can also reopen a delivery with the matching key file or code. Inspect the work before requesting a revision or selecting **Approve & pay**. Both parties can preview and download a PNG receipt with the exact USDC amount, transaction history, and a QR code for Arc Explorer.
+
+## Project chat
+
+Each participant signs a four-hour session tied to the site, Arc network, escrow, project and both wallet addresses. Milestone verifies both signatures and encrypts messages and key cards end to end over WebRTC. Chat requires no transaction, application database or additional environment variables.
+
+Both participants must join the same project on the same site at the same time. There is no offline inbox. [PeerJS](https://peerjs.com/server/getting-started) provides public signaling to establish the connection. A direct connection can expose your IP address to the other participant. If a network blocks WebRTC, use a trusted encrypted channel to send the saved key file.
+
+The browser stores up to 100 recent text messages encrypted in IndexedDB alongside a device key. Anyone with access to the browser profile may be able to access this data. Use **Chat settings → Clear my text history** on a shared device. Key cards stay in memory for the project session. Save a backup for each version before leaving. Never put keys in project notes, revision requests, or shared URLs.
 
 ## Architecture
 
@@ -55,7 +64,7 @@ flowchart LR
     UI -->|EVM wallet signs payments and project updates| A[Arc Mainnet USDC escrow]
     UI -->|Sui wallet signs file operations| M[Morse on Sui Mainnet]
     M -->|Stores encrypted files| W[Walrus Mainnet]
-    F -->|Shares the delivery key privately| C
+    F -->|Sends the version key in encrypted project chat| C
     UI -->|Attaches the Morse record ID to a milestone| A
 ```
 

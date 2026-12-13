@@ -39,7 +39,7 @@ export function RoleGuide({ enter }) {
 }
 
 const features = [
-  [LockKeyhole, 'Private delivery', 'Your browser encrypts the file before Morse stores it on Walrus Mainnet. Share the key privately.'],
+  [LockKeyhole, 'Private delivery', 'Your browser encrypts the file before Morse stores it on Walrus Mainnet. Send the key in project chat.'],
   [FileStack, 'Delivery history', 'Open the original delivery or the revised version from the same milestone.'],
   [Fingerprint, 'Verifiable payment', 'Open a confirmed Arc transaction or download the payment receipt for your records.'],
 ];

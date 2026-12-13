@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { createDAppKit, DAppKitProvider, useCurrentAccount, useWallets } from '@mysten/dapp-kit-react';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
-import { decryptDelivery, deliveryFormat, encryptDelivery, fileLimit, newKey, recordNetwork, storageEpochs } from './delivery';
+import { decryptDelivery, deliveryFormat, encryptDelivery, fileLimit, newKey, recordNetwork, saveFile, storageEpochs } from './delivery';
 import { checkMorse, readCiphertext } from './morse-record';
 import { MorseFilesProvider, downloadErrorMessage, uploadErrorMessage, useFileDownload, useFileUpload, useMorseFiles } from '@arcadiasystems/morse-uploader';
 import walrusWasmUrl from '@mysten/walrus-wasm/web/walrus_wasm_bg.wasm?url';
@@ -81,15 +81,6 @@ function MorseSetup({ network, client, account, mode, ...props }) {
   return <MorseFilesProvider value={setup.handles}>{mode === 'upload' ? <UploadDelivery sui={sui} network={network} {...props} /> : <DownloadDelivery network={network} {...props} />}</MorseFilesProvider>;
 }
 
-function saveFile(file) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = file.name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-}
-
 function UploadDelivery({ sui, network, context, recipient, onUpload, onUploadBusy, onWork, busy }) {
   const [file, setFile] = useState(null);
   const [code, setCode] = useState('');
@@ -131,7 +122,7 @@ function UploadDelivery({ sui, network, context, recipient, onUpload, onUploadBu
       // Only ciphertext reaches Morse. Its optional Seal layer is intentionally off.
       const result = await upload({ file: encrypted.file, encrypt: false, recipients: [recipient], epochs: storageEpochs, deletable: false })
         .catch(cause => { throw new Error(uploadErrorMessage(cause, network).description || message(cause)); });
-      await onUpload({ fileId: result.fileId, blobId: result.blobId, sealPrefix: encrypted.sealPrefix, sealNonce: encrypted.sealNonce, digest: encrypted.digest });
+      await onUpload({ fileId: result.fileId, blobId: result.blobId, sealPrefix: encrypted.sealPrefix, sealNonce: encrypted.sealNonce, digest: encrypted.digest }, code);
     } catch (cause) {
       setError(message(cause));
     } finally {
@@ -146,7 +137,7 @@ function UploadDelivery({ sui, network, context, recipient, onUpload, onUploadBu
     <p>Morse stores the encrypted file on Walrus Mainnet for {storageEpochs} epochs (about eight weeks). Uploads cost real SUI and WAL, even with test USDC.</p>
     {file && <div className="delivery-key">
       <h3>Save this version’s delivery key</h3>
-      <p>Send the key file to your client in a private message. Anyone with the key can open the delivery. Milestone can’t recover it. Never post it on Arc.</p>
+      <p>Save a backup. After posting, use Send delivery key in project chat. Anyone with the key can open the delivery. Never post it on Arc.</p>
       <button type="button" className="button button-small" disabled={pending} onClick={saveKey}><Download size={16} />{saved ? 'Save key again' : 'Save delivery key'}</button>
       {saved && <label className="key-confirm"><input type="checkbox" checked={confirmed} disabled={pending} onChange={(event) => setConfirmed(event.target.checked)} />I have saved the key and will share it privately.</label>}
     </div>}
@@ -156,7 +147,7 @@ function UploadDelivery({ sui, network, context, recipient, onUpload, onUploadBu
   </form>;
 }
 
-function KeyDownload({ delivery, context }) {
+function KeyDownload({ delivery, context, chatKey }) {
   const [code, setCode] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -171,7 +162,7 @@ function KeyDownload({ delivery, context }) {
     try {
       const keyFile = event.currentTarget.elements.keyFile.files[0];
       if (!code && keyFile?.size > 128) throw new Error('Choose the small .milestone-key.txt file.');
-      const key = (code || await keyFile?.text() || '').trim();
+      const key = (code || await keyFile?.text() || chatKey || '').trim();
       if (!/^ms1-[a-f0-9]{64}$/.test(key)) throw new Error('Provide the delivery key file or paste the full ms1- code.');
       const bytes = await readCiphertext(delivery, AbortSignal.timeout(90000));
       saveFile(await decryptDelivery(bytes, key, context, delivery));
@@ -184,7 +175,7 @@ function KeyDownload({ delivery, context }) {
 
   return <form className="storage-box" onSubmit={open} autoComplete="off">
     <h3><LockKeyhole size={18} /> Open private delivery</h3>
-    <p>Use the key the freelancer shared privately for this version. Decryption happens on this device. Never enter a wallet secret or recovery phrase.</p>
+    <p>{chatKey ? 'The delivery key is ready on this device. You can also select a backup below.' : 'Use the delivery key the freelancer shared for this version.'} Never enter a wallet secret or recovery phrase.</p>
     <label className="file-picker">Delivery key file<input type="file" name="keyFile" accept=".txt" disabled={pending || !!code} /></label>
     <label className="delivery-code">Or paste the delivery code<input type="password" autoComplete="new-password" spellCheck={false} value={code} placeholder="ms1-…" disabled={pending} onChange={event => setCode(event.target.value)} /></label>
     {error && <p className="notice error" role="alert">{error}</p>}

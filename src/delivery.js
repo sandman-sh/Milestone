@@ -5,6 +5,19 @@ export const storageEpochs = 4;
 export const fileLimit = 25 * 1024 * 1024;
 export const ciphertextLimit = fileLimit + 2 + 1024 + 16; // length, filename and GCM tag
 export const deliveryType = 'application/vnd.milestone.encrypted';
+
+export function deliveryContext(chainId, contract, id, index, recipient) {
+  return [chainId, contract.toLowerCase(), id, index, recipient.toLowerCase()].join(':');
+}
+
+export function saveFile(file) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
 const encoder = new TextEncoder();
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 const bytes = value => Uint8Array.from(value.match(/../g), pair => parseInt(pair, 16));
