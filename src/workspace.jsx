@@ -3,7 +3,8 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, CircleDollarSign, Clipboard, Downl
 import { formatUnits, getAddress, isAddress, parseEventLogs, parseUnits, zeroHash } from 'viem';
 import { arcFor, dateText, deployEscrow, dollars, escrowAbi, fundEscrow, message, readEscrow, same, short, usdc, verifiedEscrow, walletBalance, writeEscrow } from './arc';
 import { DueDate, ProjectDashboard, views } from './dashboard';
-import { mainnetSealProxy, networks } from './networks';
+import { networks } from './networks';
+import { ciphertextDigest, deliveryFormat, recordNetwork } from './delivery';
 
 const Storage = lazy(() => import('./storage'));
 const faucet = 'https://faucet.circle.com/';
@@ -18,7 +19,6 @@ const path = (network, contract, id, index, view) => {
   return `#/app${id !== undefined ? `/${id}` : ''}${params.size ? `?${params}` : ''}`;
 };
 const go = (network, contract, id) => { window.location.hash = path(network, contract, id); };
-const privateStorageConfigured = (network) => network === 'testnet' || Boolean(mainnetSealProxy);
 
 function useResource(key, loader, revision = 0) {
   const [state, setState] = useState({ key: null, data: null, error: '' });
@@ -66,7 +66,6 @@ export default function Workspace({ route, session, onBusyChange }) {
   const config = networks[network];
   const explorer = config.arcExplorer;
   const escrowKey = network === 'testnet' ? 'milestone:escrow' : 'milestone:escrow:mainnet';
-  const deliveryReady = privateStorageConfigured(network);
   const [pathname, query = ''] = route.split('?');
   const idParam = pathname.split('/')[2];
   const id = idParam && /^\d{1,60}$/.test(idParam) ? BigInt(idParam) : null;
@@ -77,6 +76,11 @@ export default function Workspace({ route, session, onBusyChange }) {
   const selected = params.get('setup') === '1' ? '' : params.get('escrow') || config.escrow || local || config.defaultEscrow;
   const [stamp, setStamp] = useState(0);
   const [busy, setBusy] = useState('');
+  const [uploading, setUploading] = useState(false);
+  useEffect(() => {
+    onBusyChange(Boolean(busy || uploading));
+    return () => onBusyChange(false);
+  }, [busy, uploading, onBusyChange]);
   const [actionError, setActionError] = useState('');
   const [tx, setTx] = useState('');
   const [complete, setComplete] = useState('');
@@ -94,13 +98,12 @@ export default function Workspace({ route, session, onBusyChange }) {
   async function run(label, action, success) {
     if (busy) return;
     setBusy(label);
-    onBusyChange(true);
     setTx('');
     setActionError('');
     setComplete('');
     try { const result = await action(setTx); success?.(result); setComplete('Confirmed on Arc.'); }
     catch (error) { setActionError(message(error)); }
-    finally { setBusy(''); onBusyChange(false); refresh(); }
+    finally { setBusy(''); refresh(); }
   }
 
   function save(address) {
@@ -113,13 +116,13 @@ export default function Workspace({ route, session, onBusyChange }) {
 
   return <main className="app-content" id="main">
     <WalletSummary key={session.account} network={network} account={session.account} stamp={stamp} />
-    {network === 'mainnet' && <Notice>Mainnet transactions use real tokens. Testnet projects and balances stay on testnet.{!deliveryReady && ' Mainnet encrypted delivery must be configured before creating or funding milestones.'}</Notice>}
+    <Notice><LockKeyhole size={17} /> Sui &amp; Walrus Mainnet · Morse uploads cost real SUI and WAL. {network === 'mainnet' ? 'Payments use real USDC.' : 'Payments use Arc Testnet USDC.'}</Notice>
     {verified.error && <Notice error>{verified.error} <button className="button button-small" onClick={refresh}><RefreshCw size={15} /> Retry</button> {selected !== (config.escrow || config.defaultEscrow) && <button className="button button-small" onClick={() => { localStorage.removeItem(escrowKey); setLocal(''); go(network); }}>Return to workspace</button>}</Notice>}
     {alert}
-    {!selected && <section className="panel empty setup-panel"><span className="step-icon"><Layers3 /></span><span className="section-label">FIRST TIME SETUP</span><h1>Set up your workspace.</h1><p>Deploy Milestone’s escrow on {config.arcLabel}. You can reuse it for every project and send clients an invite link to join.</p><div className="row wrap center"><button className="button button-purple" disabled={!!busy || !deliveryReady} onClick={() => run('Deploying escrow', (announce) => deployEscrow(session, announce), save)}>Deploy {network} escrow <ArrowUpRight size={19} /></button>{network === 'testnet' && <a className="text-link" href={faucet} target="_blank" rel="noreferrer">Get test USDC <ArrowUpRight size={17} /></a>}</div></section>}
+    {!selected && <section className="panel empty setup-panel"><span className="step-icon"><Layers3 /></span><span className="section-label">FIRST TIME SETUP</span><h1>Set up your workspace.</h1><p>Deploy Milestone’s escrow on {config.arcLabel}. You can reuse it for every project and send clients an invite link to join.</p><div className="row wrap center"><button className="button button-purple" disabled={!!busy} onClick={() => run('Deploying escrow', (announce) => deployEscrow(session, announce), save)}>Deploy {network} escrow <ArrowUpRight size={19} /></button>{network === 'testnet' && <a className="text-link" href={faucet} target="_blank" rel="noreferrer">Get test USDC <ArrowUpRight size={17} /></a>}</div></section>}
     {selected && !contract && !verified.error && <p role="status">Checking the escrow on {config.arcLabel}…</p>}
     {contract && id === null && !idParam && <ProjectList key={`${contract}:${requestedRole}`} {...{ contract, session, stamp, run, busy, refresh, requestedRole }} />}
-    {contract && id !== null && <ProjectDetail key={`${contract}:${id}`} {...{ contract, session, stamp, run, busy, refresh, id, target }} />}
+    {contract && id !== null && <ProjectDetail setUploading={setUploading} uploading={uploading} key={`${contract}:${id}`} {...{ contract, session, stamp, run, busy, refresh, id, target }} />}
     {contract && idParam && id === null && <Notice error>Invalid project link. <a href={path(network, contract)}>Return to projects</a></Notice>}
   </main>;
 }
@@ -127,7 +130,6 @@ export default function Workspace({ route, session, onBusyChange }) {
 function ProjectList({ contract, session, stamp, run, busy, refresh, requestedRole }) {
   const { network } = session;
   const explorer = networks[network].arcExplorer;
-  const deliveryReady = privateStorageConfigured(network);
   const [create, setCreate] = useState(false);
   const [page, setPage] = useState(0);
   const [pickedRole, setPickedRole] = useState(Object.hasOwn(views, requestedRole) ? requestedRole : null);
@@ -150,7 +152,7 @@ function ProjectList({ contract, session, stamp, run, busy, refresh, requestedRo
   }
 
   return <>
-    <div className="app-heading"><div><h1>{view.title}<span>.</span></h1><p>{view.intro}</p></div>{role === 'freelancer' && <button className="button button-purple" disabled={!deliveryReady} onClick={() => setCreate(!create)}>{create ? 'Close form' : <><Plus size={20} /> New project</>}</button>}</div>
+    <div className="app-heading"><div><h1>{view.title}<span>.</span></h1><p>{view.intro}</p></div>{role === 'freelancer' && <button className="button button-purple" onClick={() => setCreate(!create)}>{create ? 'Close form' : <><Plus size={20} /> New project</>}</button>}</div>
     <div className="dashboard-controls row between wrap"><div className="role-switch" role="group" aria-label="Dashboard view"><span className="role-selection" data-role={role} aria-hidden="true" /><button aria-pressed={role === 'freelancer'} onClick={() => changeRole('freelancer')}>Freelancer</button><button aria-pressed={role === 'client'} onClick={() => changeRole('client')}>Client</button></div><button className="button button-small" onClick={refresh}><RefreshCw size={16} /> Refresh projects</button></div>
     {create && <MilestoneForm newProject busy={busy} onSave={(fields) => run('Creating project', (announce) => writeEscrow(session, contract, 'createProject', fields, announce), (receipt) => {
       const [event] = parseEventLogs({ abi: escrowAbi, logs: receipt.logs, eventName: 'ProjectCreated' });
@@ -159,7 +161,7 @@ function ProjectList({ contract, session, stamp, run, busy, refresh, requestedRo
     })} />}
     {error && <Notice error>{error} <button className="button button-small" onClick={refresh}>Retry</button></Notice>}
     {!data && !error && <p role="status">Loading your projects…</p>}
-    {data && <ProjectDashboard key={role} projects={role === 'client' ? clientProjects : freelancerProjects} role={role} paged={paged} projectLink={(id, index) => path(network, contract, id, index)} emptyAction={role === 'freelancer' && !create && <button className="button button-purple" disabled={!deliveryReady} onClick={() => setCreate(true)}><Plus size={18} /> Create a project</button>} />}
+    {data && <ProjectDashboard key={role} projects={role === 'client' ? clientProjects : freelancerProjects} role={role} paged={paged} projectLink={(id, index) => path(network, contract, id, index)} emptyAction={role === 'freelancer' && !create && <button className="button button-purple" onClick={() => setCreate(true)}><Plus size={18} /> Create a project</button>} />}
     {paged && <div className="row between pager"><button className="button button-small" disabled={!page} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page + 1}</span><button className="button button-small" disabled={BigInt((page + 1) * pageSize) >= data.total} onClick={() => setPage(page + 1)}>Next</button></div>}
     <div className="app-footer"><span><Layers3 size={16} /> Escrow {short(contract)}</span><a className="text-link" href={`${explorer}/address/${contract}`} target="_blank" rel="noreferrer">View on Arc <ArrowUpRight size={16} /></a></div>
   </>;
@@ -195,9 +197,8 @@ function MilestoneForm({ newProject, onSave, busy }) {
   </form>;
 }
 
-function ProjectDetail({ contract, session, id, stamp, run, busy, refresh, target }) {
+function ProjectDetail({ uploading, setUploading, contract, session, id, stamp, run, busy, refresh, target }) {
   const { network } = session;
-  const deliveryReady = privateStorageConfigured(network);
   const [adding, setAdding] = useState(false);
   const [linking, setLinking] = useState(false);
   const { data, error } = useResource(`${contract}:${id}`, () => readEscrow(network, contract, 'getProject', [id]), stamp);
@@ -219,11 +220,11 @@ function ProjectDetail({ contract, session, id, stamp, run, busy, refresh, targe
     {!project && !error && <p role="status">Loading project…</p>}
     {project && !allowed && <Notice error>This project belongs to different wallets. Connect the Arc wallet listed in your agreement.</Notice>}
     {project && allowed && <>
-      <div className="app-heading"><div><span className="section-label">{client ? 'CLIENT WORKSPACE' : 'FREELANCER WORKSPACE'}</span><h1>{project.title}</h1><p title={client ? project.freelancer : project.client}>{client ? 'Freelancer' : 'Client'} · {short(client ? project.freelancer : project.client)}</p></div><div className="row wrap"><Invite network={network} contract={contract} id={id} />{freelancer && <button className="button button-purple button-small" disabled={!deliveryReady} onClick={() => setAdding(!adding)}>{adding ? 'Close form' : <><Plus size={17} /> Add milestone</>}</button>}</div></div>
-      {project.clientSui === zeroHash && <Notice><LockKeyhole size={17} /> {client ? 'Link your Sui wallet to receive private deliveries.' : 'The client needs to link a Sui wallet before you can deliver work.'} {client && <button className="button button-small" disabled={!deliveryReady} onClick={() => setLinking(!linking)}>{linking ? 'Close' : 'Link Sui wallet'}</button>}</Notice>}
-      {client && linking && project.clientSui === zeroHash && <Suspense fallback={<p role="status">Loading Sui tools…</p>}><Storage network={network} mode="link" busy={!!busy} onLink={(address) => act('Linking Sui wallet', 'setRecipient', [address], () => setLinking(false))} /></Suspense>}
+      <div className="app-heading"><div><span className="section-label">{client ? 'CLIENT WORKSPACE' : 'FREELANCER WORKSPACE'}</span><h1>{project.title}</h1><p title={client ? project.freelancer : project.client}>{client ? 'Freelancer' : 'Client'} · {short(client ? project.freelancer : project.client)}</p></div><div className="row wrap"><Invite network={network} contract={contract} id={id} />{freelancer && <button className="button button-purple button-small" onClick={() => setAdding(!adding)}>{adding ? 'Close form' : <><Plus size={17} /> Add milestone</>}</button>}</div></div>
+      {project.clientSui === zeroHash && <Notice><LockKeyhole size={17} /> {client ? 'Link your Sui Mainnet address for the Morse record. The freelancer will send each delivery key privately.' : 'The client needs to link a Sui wallet before you can deliver work.'} {client && <button className="button button-small" onClick={() => setLinking(!linking)}>{linking ? 'Close' : 'Link Sui wallet'}</button>}</Notice>}
+      {client && linking && project.clientSui === zeroHash && <Suspense fallback={<p role="status">Loading Sui tools…</p>}><Storage mode="link" busy={!!busy} onLink={(address) => act('Linking Sui wallet', 'setRecipient', [address], () => setLinking(false))} /></Suspense>}
       {adding && <MilestoneForm busy={busy} onSave={(fields) => act('Adding milestone', 'addMilestone', fields, () => setAdding(false))} />}
-      <section className="milestone-list" aria-label="Project milestones">{items.map((item, index) => <MilestoneCard key={index} {...{ item, index, project, client, freelancer, act, run, busy, session, contract, id, stamp }} />)}</section>
+      <section className="milestone-list" aria-label="Project milestones">{items.map((item, index) => <MilestoneCard key={index} busy={busy || uploading} {...{ item, index, project, client, freelancer, act, run, session, contract, id, stamp, setUploading }} />)}</section>
     </>}
   </>;
 }
@@ -248,11 +249,10 @@ function downloadReceipt({ network, project, item, contract, id, index, records 
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function MilestoneCard({ item, index, project, client, freelancer, act, run, busy, session, contract, id, stamp }) {
+function MilestoneCard({ setUploading, item, index, project, client, freelancer, act, run, busy, session, contract, id, stamp }) {
   const { network } = session;
   const arc = arcFor(network);
   const explorer = networks[network].arcExplorer;
-  const deliveryReady = privateStorageConfigured(network);
   const ix = BigInt(index);
   const { status, fundedBlock, settledBlock } = item;
   const now = Date.now() / 1000;
@@ -276,19 +276,34 @@ function MilestoneCard({ item, index, project, client, freelancer, act, run, bus
 
   function post(delivery) {
     const { fileId, blobId, sealPrefix, sealNonce } = delivery;
-    return act('Posting delivery to Arc', 'submitDelivery', [ix, fileId, blobId, sealPrefix, sealNonce], () => {
+    return run('Verifying delivery and posting to Arc', async announce => {
+      if (sealPrefix === deliveryFormat) {
+        const { readCiphertext } = await import('./morse-record');
+        let bytes;
+        try {
+          bytes = await readCiphertext(delivery, AbortSignal.timeout(90000));
+        } catch (cause) {
+          throw new Error('Could not verify the stored file yet. Retry the saved delivery without uploading again. ' + message(cause));
+        }
+        if (await ciphertextDigest(bytes) !== delivery.digest) {
+          throw new Error('The Walrus download differs from the encrypted upload. Nothing was submitted to Arc.');
+        }
+      }
+      return writeEscrow(session, contract, 'submitDelivery', [id, ix, fileId, blobId, sealPrefix, sealNonce], announce);
+    }, () => {
       localStorage.removeItem(draftKey);
       setDraft(null);
       setUploadOpen(false);
     });
   }
   function stored(delivery) {
-    localStorage.setItem(draftKey, JSON.stringify(delivery));
     setDraft(delivery);
+    try { localStorage.setItem(draftKey, JSON.stringify(delivery)); }
+    catch { /* Keep the retry in memory if browser storage is full. */ }
     return post(delivery);
   }
   const canSubmit = freelancer && [1, 3].includes(status) && !expired && project.clientSui !== zeroHash;
-  const canUpload = canSubmit && deliveryReady;
+  const context = [networks[network].arcId, contract.toLowerCase(), id, index, project.clientSui.toLowerCase()].join(':');
   const activeVersion = version !== null ? resource.data?.[version] : null;
   return <article className="panel milestone-card" id={`milestone-${index}`} tabIndex={-1} aria-label={item.title}>
     <div className="row between wrap"><Status state={status} /><strong className="amount">{dollars(item.amount)} <small>USDC</small></strong></div>
@@ -296,8 +311,8 @@ function MilestoneCard({ item, index, project, client, freelancer, act, run, bus
     <div className="row wrap dates"><DueDate due={item.due} title={item.title} project={project.title} href={path(network, contract, id, index)} />{status === 2 && <span><FileCheck2 size={16} /> Review ends {dateText(item.reviewEnds)}</span>}</div>
     {item.feedback && <div className="feedback"><strong>Client requested a revision</strong><p>{item.feedback}</p></div>}
     {resource.error && <Notice error>{resource.error}</Notice>}
-    {!!resource.data?.length && <section className="deliveries" aria-label="Delivery history"><h3>Delivery history</h3>{resource.data.map((delivery, position) => <div className="delivery-row row between wrap" key={delivery.fileId}><span><LockKeyhole size={16} /> Version {position + 1} · {dateText(delivery.submittedAt)}</span><button className="button button-small" onClick={() => setVersion(version === position ? null : position)}>{version === position ? 'Close' : 'Open delivery'} <ArrowRight size={15} /></button></div>)}
-      {activeVersion && <Suspense fallback={<p role="status">Loading Morse…</p>}><Storage key={activeVersion.fileId} network={network} mode="download" delivery={activeVersion} /></Suspense>}</section>}
+    {!!resource.data?.length && <section className="deliveries" aria-label="Delivery history"><h3>Delivery history</h3>{resource.data.map((delivery, position) => <div className="delivery-row row between wrap" key={delivery.fileId}><span><LockKeyhole size={16} /> Version {position + 1} · {networks[recordNetwork(delivery, network)].suiLabel} · {dateText(delivery.submittedAt)}</span><button className="button button-small" onClick={() => setVersion(version === position ? null : position)}>{version === position ? 'Close' : 'Open delivery'} <ArrowRight size={15} /></button></div>)}
+      {activeVersion && <Suspense fallback={<p role="status">Loading Morse…</p>}><Storage key={activeVersion.fileId} arcNetwork={network} mode="download" context={context} delivery={activeVersion} /></Suspense>}</section>}
     {receipts.error && <p className="inline-hint">Payment links could not load. <a href={`${explorer}/address/${contract}`} target="_blank" rel="noreferrer">Open the escrow on Arc</a>.</p>}
     {(receipts.data?.fund || receipts.data?.settled) && <div className="row wrap receipt-links">
       {receipts.data.fund && <a className="text-link" href={`${explorer}/tx/${receipts.data.fund.transactionHash}`} target="_blank" rel="noreferrer">Funding receipt <ArrowUpRight size={15} /></a>}
@@ -305,16 +320,17 @@ function MilestoneCard({ item, index, project, client, freelancer, act, run, bus
       <button className="button button-small" onClick={() => downloadReceipt({ network, project, item, contract, id, index, records: receipts.data })}><Download size={16} /> Download receipt</button>
     </div>}
     <div className="row wrap milestone-actions">
-      {client && status === 0 && !expired && <button className="button button-purple" disabled={!!busy || !deliveryReady} onClick={() => run('Funding milestone', (announce) => fundEscrow(session, contract, id, ix, item.amount, announce))}><CircleDollarSign size={18} /> Fund {dollars(item.amount)}</button>}
+      {client && status === 0 && !expired && <button className="button button-purple" disabled={!!busy} onClick={() => run('Funding milestone', (announce) => fundEscrow(session, contract, id, ix, item.amount, announce))}><CircleDollarSign size={18} /> Fund {dollars(item.amount)}</button>}
       {status === 0 && expired && <p className="inline-hint">The funding deadline passed. Add a new milestone to continue.</p>}
-      {canUpload && !draft && <button className="button button-purple" disabled={!!busy} onClick={() => setUploadOpen(!uploadOpen)}>{uploadOpen ? 'Close upload' : 'Submit a delivery'} <ArrowUpRight size={17} /></button>}
-      {canSubmit && draft && <button className="button button-purple" disabled={!!busy} onClick={() => post(draft)}>Post stored delivery to Arc <ArrowUpRight size={17} /></button>}
+      {canSubmit && !draft && <button className="button button-purple" disabled={!!busy} onClick={() => setUploadOpen(!uploadOpen)}>{uploadOpen ? 'Close upload' : 'Submit a delivery'} <ArrowUpRight size={17} /></button>}
+      {canSubmit && draft && <><button className="button button-purple" disabled={!!busy} onClick={() => post(draft)}>Post stored delivery to Arc <ArrowUpRight size={17} /></button>
+        <a className="text-link" href={networks[recordNetwork(draft, network)].suiExplorer + '/object/' + draft.fileId} target="_blank" rel="noreferrer">Stored Morse record <ArrowUpRight size={16} /></a></>}
       {status === 2 && client && <button className="button button-purple" disabled={!!busy} onClick={() => act('Releasing USDC', 'release', [ix])}>Approve &amp; pay {dollars(item.amount)} <ArrowUpRight size={17} /></button>}
       {status === 2 && client && !item.revisionUsed && !reviewEnded && <button className="button" disabled={!!busy} onClick={() => setRevisionOpen(!revisionOpen)}>{revisionOpen ? 'Close revision form' : 'Request revision'}</button>}
       {status === 2 && freelancer && reviewEnded && <button className="button button-purple" disabled={!!busy} onClick={() => act('Claiming payout', 'release', [ix])}>Claim payout <ArrowUpRight size={17} /></button>}
       {client && [1, 3].includes(status) && expired && <button className="button" disabled={!!busy} onClick={() => act('Refunding USDC', 'refund', [ix])}>Claim refund <ArrowUpRight size={17} /></button>}
     </div>
-    {canUpload && uploadOpen && !draft && <Suspense fallback={<p role="status">Loading Morse…</p>}><Storage network={network} mode="upload" recipient={project.clientSui} onUpload={stored} busy={!!busy} /></Suspense>}
+    {canSubmit && uploadOpen && !draft && <Suspense fallback={<p role="status">Loading Morse…</p>}><Storage onUploadBusy={setUploading} mode="upload" context={context} recipient={project.clientSui} onUpload={stored} busy={!!busy} /></Suspense>}
     {revisionOpen && status === 2 && !item.revisionUsed && !reviewEnded && <form className="revision-form" onSubmit={(event) => {
       event.preventDefault();
       const note = String(new FormData(event.currentTarget).get('note')).trim();

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Check, CircleDollarSign, FileCheck2, FileStack, Fingerprint, Layers3, LockKeyhole, Radio, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-react';
-import { checkArc, checkWalrus } from './networks';
+import { deliveryNetwork } from './delivery';
+import { networks, checkArc, checkWalrus } from './networks';
 
 const guides = {
   freelancer: {
@@ -11,7 +12,7 @@ const guides = {
   client: {
     heading: 'Review the exact file you’re paying for.',
     description: 'Fund work in stages, review the current delivery, and release payment from the project. You can request one revision during the review period.',
-    steps: [[CircleDollarSign, 'Fund a milestone', 'Move the agreed amount into Arc escrow.'], [FileCheck2, 'Review the delivery', 'Decrypt the file with your linked Sui wallet.'], [Check, 'Approve and pay', 'Send the freelancer USDC and open the receipt.']],
+    steps: [[CircleDollarSign, 'Fund a milestone', 'Move the agreed amount into Arc escrow.'], [FileCheck2, 'Review the delivery', 'Open the file with the freelancer’s delivery key.'], [Check, 'Approve and pay', 'Send the freelancer USDC and open the receipt.']],
   },
 };
 
@@ -38,7 +39,7 @@ export function RoleGuide({ enter }) {
 }
 
 const features = [
-  [LockKeyhole, 'Private delivery', 'Seal encrypts the file for the client’s linked Sui wallet and the uploader. Morse stores it on Walrus.'],
+  [LockKeyhole, 'Private delivery', 'Your browser encrypts the file before Morse stores it on Walrus Mainnet. Share the key privately.'],
   [FileStack, 'Delivery history', 'Open the original delivery or the revised version from the same milestone.'],
   [Fingerprint, 'Verifiable payment', 'Open a confirmed Arc transaction or download the payment receipt for your records.'],
 ];
@@ -55,6 +56,7 @@ export function DeliveryFeature() {
 }
 
 function DeliveryLookup() {
+  const [network, setNetwork] = useState(deliveryNetwork);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
@@ -74,7 +76,7 @@ function DeliveryLookup() {
     try {
       const { readMorseRecord } = await import('./morse-record');
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
-      const record = await readMorseRecord(id, signal);
+      const record = await readMorseRecord(id, signal, network);
       if (!controller.signal.aborted) setResult({ id, ...record });
     } catch {
       if (!controller.signal.aborted) setError('Could not read that Morse record. Check the object ID and try again.');
@@ -87,18 +89,20 @@ function DeliveryLookup() {
   return <details className="delivery-lookup">
     <summary><Search size={18} /> Look up a Morse delivery <ArrowRight size={17} /></summary>
     <form onSubmit={lookup}>
-      <label htmlFor="morse-object">Morse file ID</label>
-      <p className="inline-hint">Look up the file’s public metadata on Sui Testnet. Private file contents require the recipient’s wallet.</p>
+      <div className="row between wrap"><label htmlFor="morse-object">Morse file ID</label>
+        <div className="row wrap" role="group" aria-label="Morse network">{['mainnet', 'testnet'].map(net => <button key={net} className={'button button-small' + (net === network ? ' button-purple' : '')} type="button" disabled={loading} aria-pressed={net === network} onClick={() => { setNetwork(net); setError(''); setResult(null); }}>{networks[net].suiLabel}</button>)}</div></div>
+      <p className="inline-hint">Read public metadata on {networks[network].suiLabel}. Use Testnet for older records.</p>
       <div className="lookup-input"><input id="morse-object" name="record" placeholder="0x…" autoCapitalize="off" spellCheck={false} autoComplete="off" maxLength={70} required /><button className="button button-purple" disabled={loading}>{loading ? 'Looking up…' : 'Look up file'}</button></div>
       {error && <p className="notice error" role="alert">{error}</p>}
-      {result && <div className="lookup-result" role="status"><strong>{result.name}</strong><span>{result.encrypted ? 'Encrypted delivery' : 'Public delivery'}</span><code title="Walrus blob ID">{result.blobId}</code><a className="text-link" href={`https://testnet.suivision.xyz/object/${result.id}`} target="_blank" rel="noreferrer">Open Sui record <ArrowUpRight size={15} /></a></div>}
+      {result && <div className="lookup-result" role="status"><strong>{result.name}</strong><span>{result.protection}</span><code title="Walrus blob ID">{result.blobId}</code><a className="text-link" href={`${networks[result.network].suiExplorer}/object/${result.id}`} target="_blank" rel="noreferrer">Open Sui record <ArrowUpRight size={15} /></a></div>}
     </form>
   </details>;
 }
 
 const services = [
   { name: 'Arc Testnet', icon: CircleDollarSign, check: checkArc, summary: (block) => `Block ${block.toLocaleString('en-US')}`, url: 'https://explorer.testnet.arc.io', link: 'Arc Explorer' },
-  { name: 'Walrus Testnet', icon: LockKeyhole, check: checkWalrus, summary: () => 'Upload relay reachable', url: 'https://docs.wal.app/docs/getting-started', link: 'Storage guide' },
+  { name: 'Morse · Sui Mainnet', icon: FileStack, check: async signal => (await import('./morse-record')).checkMorse(signal), summary: () => 'Registry verified', url: 'https://morsecms.xyz/', link: 'Morse' },
+  { name: 'Walrus Mainnet', icon: LockKeyhole, check: checkWalrus, summary: () => 'Upload relay reachable', url: 'https://docs.wal.app/docs/getting-started', link: 'Storage guide' },
 ];
 
 export function NetworkStatus() {
@@ -132,7 +136,7 @@ export function NetworkStatus() {
 
   const checking = requested !== checked;
   return <section className="network-section" ref={section} id="networks" aria-labelledby="network-title">
-    <div className="network-intro"><div><span className="section-label"><Radio size={15} /> NETWORK CHECK</span><h2 id="network-title">Check the testnets.</h2><p>See if your browser can reach the services Milestone uses.</p></div><button className="button button-small" disabled={checking} onClick={() => setRequested((value) => value + 1)}><RefreshCw size={16} /> {checking ? 'Checking…' : 'Refresh status'}</button></div>
+    <div className="network-intro"><div><span className="section-label"><Radio size={15} /> NETWORK CHECK</span><h2 id="network-title">Check the networks.</h2><p>See if your browser can reach the services Milestone uses.</p></div><button className="button button-small" disabled={checking} onClick={() => setRequested((value) => value + 1)}><RefreshCw size={16} /> {checking ? 'Checking…' : 'Refresh status'}</button></div>
     <div className="network-cards" aria-live="polite" aria-busy={checking}>{services.map(({ name, icon: Icon, summary, url, link }, index) => {
       const result = results[index];
       const online = result?.status === 'fulfilled';

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test tests/delivery.test.js",
     "dev": "vite --host 127.0.0.1",
     "compile": "node scripts/compile.mjs",
     "predev": "npm run compile",

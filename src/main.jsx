@@ -45,14 +45,14 @@ function Home({ enter, account }) {
           <span className="art-note"><Check size={19} strokeWidth={3} /> USDC ESCROW</span>
         </div>
         <div className="hero-band" aria-label="Milestone features">
-          <span><CircleDollarSign size={19} /> USDC on Arc</span><span><LockKeyhole size={19} /> Private files via Morse</span><span><FileCheck2 size={19} /> A record of every delivery</span>
+          <span><CircleDollarSign size={19} /> USDC on Arc</span><span><LockKeyhole size={19} /> Morse on Sui Mainnet</span><span><FileCheck2 size={19} /> A record of every delivery</span>
         </div>
       </section>
       <section className="workflow" id="how-it-works">
         <div className="section-intro"><span className="section-label">HOW IT WORKS</span><h2>From brief to payout.</h2></div>
         <div className="steps">
           <article><div className="step-icon"><Layers3 /></div><h3>Agree on the work</h3><p>Set the scope, price, and due date for each milestone. Your client funds the work before you start.</p></article>
-          <article><div className="step-icon"><LockKeyhole /></div><h3>Deliver in private</h3><p>Send the deliverable through Morse. The client can download it, review it, or request a revision.</p></article>
+          <article><div className="step-icon"><LockKeyhole /></div><h3>Deliver in private</h3><p>Upload through Morse and share the delivery key privately. The client can review the file or request a revision.</p></article>
           <article><div className="step-icon"><CircleDollarSign /></div><h3>Get paid in USDC</h3><p>When the client approves, the escrow pays your Arc wallet. Both parties can view the transaction.</p></article>
         </div>
       </section>
@@ -62,10 +62,10 @@ function Home({ enter, account }) {
       <section className="faq" id="faq">
         <div className="section-intro"><span className="section-label">FAQ</span><h2>Before you start.</h2></div>
         <div className="faq-items">
-          <details><summary>What wallets do I need?<ChevronDown size={19} /></summary><p>Use an EVM wallet for logging in and sending USDC on Arc Testnet. Connect a Sui Testnet wallet to upload or open encrypted project files. Get test USDC from the Circle faucet and test SUI and WAL for uploads.</p></details>
-          <details><summary>Who can open my files?<ChevronDown size={19} /></summary><p>The Sui wallet that uploaded the file and the Sui wallet the client links to the project. Project titles, scopes, and review notes are public on Arc, so keep private details in the encrypted file.</p></details>
+          <details><summary>What wallets do I need?<ChevronDown size={19} /></summary><p>Use an EVM wallet for Arc payments. Arc Testnet is the default. Link a Sui Mainnet wallet for Morse. Uploaders pay real SUI and WAL on Mainnet regardless of the Arc network.</p></details>
+          <details><summary>Who can open my files?<ChevronDown size={19} /></summary><p>Anyone with the delivery key and file can decrypt it. Share the key with your client in a separate private message. Never put it in the public project scope or review notes. Lost keys cannot be recovered.</p></details>
           <details><summary>What happens if a deadline passes?<ChevronDown size={19} /></summary><p>If no delivery is in review when the due date passes, the client can claim a refund. If a delivery sits in review for three days, the freelancer can claim the payout. The client can request one revision before the review period ends.</p></details>
-          <details><summary>How long are deliveries stored?<ChevronDown size={19} /></summary><p>Milestone requests 53 storage epochs. On Walrus Testnet, an epoch usually lasts about one day, and the network can reset. Download and retain any deliverable you need to keep.</p></details>
+          <details><summary>How long are deliveries stored?<ChevronDown size={19} /></summary><p>Milestone requests four epochs on Walrus Mainnet, about eight weeks. Download and retain any deliverable you need to keep.</p></details>
         </div>
       </section>
       <section className="start-strip" aria-labelledby="start-title"><div><h2 id="start-title">Set up your first milestone.</h2><p>Connect your Arc wallet to create a project or accept a client invite.</p></div><button className="button" onClick={enter}><Plus size={20} /> Open workspace <ArrowUpRight size={18} /></button></section>
@@ -178,7 +178,7 @@ function App() {
 
   return <>
     {route ? <div className="app-shell">
-      <header className="app-header"><Brand /><div className="header-wallet"><span className={`network network-${network}`}><span className="status-dot" /> {config.arcLabel}</span>{session ? <><button className="button button-small" disabled={switching || transactionBusy} onClick={() => changeNetwork(otherNetwork, true)}>{switching ? 'Switching…' : `Switch to ${otherNetwork === 'mainnet' ? 'Mainnet' : 'Testnet'}`}</button><span className="wallet-address" title={session.account}>{short(session.account)}</span><button className="button button-small" disabled={switching || transactionBusy} onClick={disconnect}>Disconnect</button></> : <button className="button button-purple button-small" onClick={enter}>Connect wallet <ArrowUpRight size={16} /></button>}</div></header>
+      <header className="app-header"><Brand /><div className="header-wallet"><span className={`network network-${network}`}><span className="status-dot" /> {config.arcLabel}</span>{session ? <><button className="button button-small" disabled={switching || transactionBusy} onClick={() => changeNetwork(otherNetwork, true)}>{switching ? 'Switching…' : `Switch to Arc ${otherNetwork === 'mainnet' ? 'Mainnet' : 'Testnet'}`}</button><span className="wallet-address" title={session.account}>{short(session.account)}</span><button className="button button-small" disabled={switching || transactionBusy} onClick={disconnect}>Disconnect</button></> : <button className="button button-purple button-small" onClick={enter}>Connect wallet <ArrowUpRight size={16} /></button>}</div></header>
       {switchError && <div className="app-content network-message"><p className="notice error" role="alert">{switchError}</p></div>}
       {session ? chainMatches ? <Suspense fallback={<div className="app-content"><p role="status">Loading workspace…</p></div>}><Workspace key={`${network}:${session.account.toLowerCase()}`} route={route} session={{ ...session, network }} onBusyChange={setTransactionBusy} /></Suspense> : <main className="app-content"><section className="empty panel login-panel"><span className="step-icon"><Wallet /></span><h1>Switch your wallet</h1><p>This workspace uses {config.arcLabel}. {network === 'mainnet' ? 'Mainnet transactions use real USDC.' : 'Testnet transactions use test USDC.'}</p><button className="button button-purple" disabled={switching} onClick={() => changeNetwork(network, false)}>Use {config.arcLabel} <ArrowUpRight size={20} /></button></section></main> : <main className="app-content"><section className="empty panel login-panel"><span className="step-icon"><Wallet /></span><h1>Your workspace</h1><p>Connect the Arc wallet you use to send or receive project payments.</p><button className="button button-purple" onClick={enter}>Connect wallet <ArrowUpRight size={20} /></button></section></main>}
     </div> : <Home enter={enter} account={session?.account} />}

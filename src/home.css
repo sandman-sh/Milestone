@@ -50,7 +50,7 @@
 .network-intro{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:18px}
 .network-intro .section-label{display:inline-flex;align-items:center;gap:6px}
 .network-intro h2{font-size:clamp(29px,4.1vw,52px);letter-spacing:-.06em;line-height:1.04;margin:6px 0}
-.network-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.network-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .service-card{background:var(--paper);border:var(--line);display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:11px}
 .service-card h3{font-size:19px;line-height:1.15}
 .service-card p{font-size:13px;line-height:1.3;display:flex;align-items:center;gap:6px;margin-top:4px}
